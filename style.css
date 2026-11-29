@@ -89,10 +89,19 @@ button[type="submit"], .cart-button, .choice.selected, .pager button {
 .cart-button { background: var(--accent); }
 
 .text-button {
-  background: transparent;
-  border: 0;
-  color: var(--muted);
-  padding: 0.4rem 0;
+  background: #fff;
+  color: var(--ink);
+  border: 1px solid #8f867a;
+  border-radius: 999px;
+  padding: 0.45rem 0.9rem;
+}
+
+.text-button:hover,
+.product-actions button:hover,
+.remove:hover,
+.choice:hover:not(.selected) {
+  background: var(--low);
+  border-color: var(--ink);
 }
 
 .error { color: var(--accent); margin: 0; }
@@ -212,8 +221,9 @@ button[type="submit"], .cart-button, .choice.selected, .pager button {
 
 .product-actions button, .remove {
   border-radius: 999px;
-  border: 1px solid var(--line);
+  border: 1px solid #8f867a;
   background: #fff;
+  color: var(--ink);
   padding: 0.4rem 0.75rem;
 }
 
@@ -249,8 +259,9 @@ button[type="submit"], .cart-button, .choice.selected, .pager button {
 .choices { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0.35rem 0 0.7rem; }
 
 .choice {
-  border: 1px solid var(--line);
+  border: 1px solid #8f867a;
   background: #fff;
+  color: var(--ink);
   border-radius: 999px;
   padding: 0.35rem 0.7rem;
 }
