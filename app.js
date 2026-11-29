@@ -224,7 +224,7 @@ function productCard(item) {
 
 function toggleCart(id) {
   if (state.cart.has(id)) state.cart.delete(id);
-  else state.cart.set(id, { rank: 0, score: 0 });
+  else state.cart.set(id, { grade: "", score: 0 });
   renderCatalog();
   if (!cartView.hidden) renderCart();
 }
@@ -339,7 +339,7 @@ function cartRow(item, score) {
   const meta = document.createElement("p");
   meta.className = "meta";
   meta.textContent = `${item.brand} · Lens ${item.lens_width} mm · Bridge ${item.bridge_width} mm`;
-  body.append(title, meta, choiceGroup(item.id, "rank", "Rank", [1, 2, 3], score.rank), choiceGroup(item.id, "score", "Score", [1, 2, 3, 4, 5, 6, 7], score.score));
+  body.append(title, meta, choiceGroup(item.id, "grade", "Grade", ["A", "B", "C"], score.grade), choiceGroup(item.id, "score", "Score", [1, 2, 3, 4, 5, 6, 7], score.score));
   const remove = document.createElement("button");
   remove.type = "button";
   remove.className = "remove";
@@ -364,7 +364,7 @@ function choiceGroup(id, field, label, values, current) {
     const button = document.createElement("button");
     button.type = "button";
     button.className = "choice" + (current === value ? " selected" : "");
-    button.textContent = field === "rank" ? `Rank ${value}` : String(value);
+    button.textContent = String(value);
     button.addEventListener("click", () => {
       const saved = state.cart.get(id);
       if (!saved) return;
@@ -394,13 +394,13 @@ document.querySelector("#profile").addEventListener("submit", async (event) => {
   event.preventDefault();
   const error = document.querySelector("#form-error");
   error.hidden = true;
-  const missing = [...state.cart.entries()].filter(([, score]) => !score.rank || !score.score);
+  const missing = [...state.cart.entries()].filter(([, score]) => !score.grade || !score.score);
   document.querySelectorAll(".cart-item").forEach((row) => row.classList.remove("missing"));
   if (state.cart.size === 0 || missing.length) {
     error.hidden = false;
     error.textContent = state.cart.size === 0
       ? "Add at least one frame and score both levels."
-      : "Every frame in the cart still needs a rank and a score.";
+      : "Every frame in the cart still needs a grade and a score.";
     missing.forEach(([id]) => {
       const row = cartList.querySelector(`[data-id="${id}"]`);
       if (row) row.classList.add("missing");
@@ -421,7 +421,7 @@ document.querySelector("#profile").addEventListener("submit", async (event) => {
       const item = state.products.find((product) => product.id === id);
       return {
         id,
-        rank: score.rank,
+        grade: score.grade,
         score: score.score,
         product: item.product,
         brand: item.brand,
@@ -434,6 +434,9 @@ document.querySelector("#profile").addEventListener("submit", async (event) => {
       gender: form.gender.value,
       work_type: form.work_type.value,
       age: form.age.value,
+      prescription_power: form.prescription_power.value,
+      lens_width: form.lens_width.value,
+      bridge_width: form.bridge_width.value,
       contact: form.contact.value,
       avatar: { data: await fileToBase64(photo), type: photo.type },
       cart,
