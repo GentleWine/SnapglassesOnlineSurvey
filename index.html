@@ -57,12 +57,13 @@
       <div class="cart-head">
         <button type="button" id="back" class="text-button">Back to frames</button>
         <h2>Cart and scores</h2>
-        <p class="rule">Frames left out of the cart count as low value and are not saved. For each frame in the cart, choose Rank 1, 2, or 3 first (1 is the top tier), then a score from 1 to 7 (7 is the highest).</p>
+        <p class="rule">Frames left out of the cart count as low value and are not saved. For each frame in the cart, choose Grade A, B, or C first (A is the top tier), then a score from 1 to 7 (7 is the highest).</p>
       </div>
       <div class="cart-layout">
         <div id="cart-list" class="cart-list"></div>
         <form id="profile" class="profile">
           <h3>Guest</h3>
+          <p class="meta">Prescription power, lens width, and bridge width are the frame you currently wear.</p>
           <label>Name
             <input name="name" required maxlength="80" autocomplete="name">
           </label>
@@ -84,6 +85,21 @@
           </label>
           <label>Age
             <input name="age" type="number" min="1" max="120" required inputmode="numeric">
+          </label>
+          <label>Prescription power
+            <select name="prescription_power" required>
+              <option value="">Select</option>
+              <option>-2.25 to -4.00</option>
+              <option>-4.25 to -6.00</option>
+              <option>-6.25 to -8.00</option>
+              <option>&gt;-8.00</option>
+            </select>
+          </label>
+          <label>Lens width (mm)
+            <input name="lens_width" type="number" min="1" max="80" step="0.1" required inputmode="decimal" placeholder="e.g. 50">
+          </label>
+          <label>Bridge width (mm)
+            <input name="bridge_width" type="number" min="1" max="40" step="0.1" required inputmode="decimal" placeholder="e.g. 19">
           </label>
           <label>Contact
             <input name="contact" maxlength="120" placeholder="Phone or email, optional" autocomplete="email">
