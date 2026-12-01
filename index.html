@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Frame preference survey</title>
-  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <section id="gate" class="gate">
@@ -117,7 +117,7 @@
               <option>&gt;-8.00</option>
             </select>
           </label>
-          <img class="temple-guide" src="/resource/slogan1.png" alt="Lens width and bridge width printed on the glasses temple">
+          <img class="temple-guide" src="resource/slogan1.png" alt="Lens width and bridge width printed on the glasses temple">
           <p class="meta">The size is printed on the glasses temple. In the picture, 55 is the lens width and 18 is the bridge width.</p>
           <label>Lens width (mm)
             <input name="lens_width" type="number" min="1" max="80" step="0.1" required inputmode="decimal" placeholder="e.g. 50">
@@ -143,11 +143,14 @@
   <dialog id="detail">
     <div class="detail-card">
       <button type="button" id="detail-close" class="text-button">Close</button>
-      <img id="detail-image" alt="">
+      <div class="frame">
+        <img id="detail-image" alt="">
+      </div>
       <div id="detail-body"></div>
     </div>
   </dialog>
 
-  <script src="/app.js"></script>
+  <script src="config.js"></script>
+  <script src="app.js"></script>
 </body>
 </html>
