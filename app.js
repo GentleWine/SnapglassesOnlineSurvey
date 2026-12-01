@@ -4,7 +4,7 @@ const state = {
   page: 1,
   pageSize: 12,
   query: "",
-  token: sessionStorage.getItem("surveyToken") || "",
+  role: "guest",
 };
 
 const gate = document.querySelector("#gate");
@@ -15,90 +15,20 @@ const cartView = document.querySelector("#cart-view");
 const cartList = document.querySelector("#cart-list");
 const banner = document.querySelector("#banner");
 
-function apiUrl() {
-  const base = (window.SURVEY_CONFIG && window.SURVEY_CONFIG.apiBase) || "";
-  return base || "api";
+function applyRole(role) {
+  state.role = role === "others" ? "others" : "guest";
+  const guest = state.role === "guest";
+  document.querySelector("#profile").hidden = !guest;
+  document.querySelector("#others-note").hidden = guest;
+  document.querySelector("#logout").textContent = guest ? "End session" : "End session without saving";
+  document.querySelector("#current-role").textContent = "Current role: " + (guest ? "Guest" : "Others");
 }
 
-async function api(action, payload) {
-  const response = await fetch(apiUrl(), {
-    method: "POST",
-    headers: { "Content-Type": "text/plain;charset=utf-8" },
-    body: JSON.stringify(Object.assign({ action }, payload || {})),
-  });
-  const data = await response.json().catch(() => ({ ok: false, error: "The server did not return JSON" }));
-  return data;
-}
-
-function dataUrl(info) {
-  if (!info || !info.data) return "";
-  return `data:${info.mime || "image/jpeg"};base64,${info.data}`;
-}
-
-const imageCache = new Map();
-let preloadGeneration = 0;
-
-function applyCachedImages(root) {
-  root.querySelectorAll("img[data-image]").forEach((img) => {
-    const url = dataUrl(imageCache.get(img.dataset.image));
-    if (!url) return;
-    img.src = url;
-    const frame = img.closest(".frame");
-    if (frame) frame.classList.remove("loading");
-  });
-}
-
-async function preloadImages(names, generation) {
-  for (let index = 0; index < names.length; index += 8) {
-    if (generation !== preloadGeneration || !state.token) return;
-    const batch = names.slice(index, index + 8).filter((name) => !imageCache.has(name));
-    if (!batch.length) continue;
-    const data = await api("images", { token: state.token, names: batch });
-    if (generation !== preloadGeneration || !state.token) return;
-    if (!data.ok) {
-      if (/access key|session/i.test(data.error || "")) showGate(data.error);
-      return;
-    }
-    Object.entries(data.images || {}).forEach(([name, info]) => {
-      if (info && info.data) imageCache.set(name, info);
-    });
-    applyCachedImages(document);
-  }
-}
-
-function startPreload() {
-  const generation = ++preloadGeneration;
-  const names = [];
-  const seen = new Set();
-  state.products.forEach((item) => {
-    if (!item.image || seen.has(item.image)) return;
-    seen.add(item.image);
-    names.push(item.image);
-  });
-  preloadImages(names, generation);
-}
-
-function pictureFrame(item, alt) {
-  const frame = document.createElement("div");
-  frame.className = "frame";
-  const image = document.createElement("img");
-  image.alt = alt;
-  image.dataset.image = item.image;
-  const url = dataUrl(imageCache.get(item.image));
-  if (url) image.src = url;
-  else frame.classList.add("loading");
-  frame.appendChild(image);
-  return frame;
-}
-
-function rememberToken(token) {
-  state.token = token || "";
-  if (state.token) sessionStorage.setItem("surveyToken", state.token);
-  else {
-    sessionStorage.removeItem("surveyToken");
-    imageCache.clear();
-    preloadGeneration += 1;
-  }
+function syncKeyField() {
+  const guest = document.querySelector('input[name="role"]:checked').value === "guest";
+  document.querySelector("#key-field").hidden = !guest;
+  document.querySelector("#key").required = guest;
+  if (!guest) document.querySelector("#key").value = "";
 }
 
 function showBanner(text) {
@@ -107,20 +37,17 @@ function showBanner(text) {
 }
 
 async function enterApp() {
-  const data = await api("products", { token: state.token });
-  if (!data.ok) {
-    rememberToken("");
-    showGate(data.error || "Enter the access key");
+  const response = await fetch("/api/products");
+  if (!response.ok) {
+    showGate();
     return;
   }
-  state.products = data.products || [];
-  document.querySelector("#page-size").max = String(Math.max(1, state.products.length));
+  const data = await response.json();
+  state.products = data.products;
+  document.querySelector("#page-size").max = String(state.products.length);
   gate.hidden = true;
   app.hidden = false;
-  catalog.hidden = false;
-  cartView.hidden = true;
   renderCatalog();
-  startPreload();
 }
 
 function showGate(message) {
@@ -134,24 +61,34 @@ function showGate(message) {
   document.querySelector("#key").value = "";
 }
 
+document.querySelectorAll('input[name="role"]').forEach((input) => {
+  input.addEventListener("change", syncKeyField);
+});
+
 document.querySelector("#gate-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   const error = document.querySelector("#gate-error");
   error.hidden = true;
   const key = document.querySelector("#key").value.trim();
-  const data = await api("login", { key });
-  if (!data.ok) {
+  const role = new FormData(event.currentTarget).get("role");
+  const response = await fetch("/api/login", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ key, role }),
+  });
+  const data = await response.json();
+  if (!response.ok) {
     error.hidden = false;
     error.textContent = data.error || "Could not enter";
     return;
   }
-  rememberToken(data.token);
+  applyRole(data.role || role);
   document.querySelector("#gate-done").hidden = true;
   await enterApp();
 });
 
 document.querySelector("#logout").addEventListener("click", async () => {
-  rememberToken("");
+  await fetch("/api/logout", { method: "POST" });
   state.cart.clear();
   showGate();
 });
@@ -183,9 +120,10 @@ function renderCatalog() {
 function productCard(item) {
   const card = document.createElement("article");
   card.className = "product";
-  const frame = pictureFrame(item, item.product);
-  frame.classList.add("zoom");
-  frame.addEventListener("click", () => openDetail(item));
+  const image = document.createElement("img");
+  image.alt = item.product;
+  image.src = "/images/" + encodeURIComponent(item.image);
+  image.addEventListener("click", () => openDetail(item));
   const body = document.createElement("div");
   body.className = "product-body";
   const brand = document.createElement("p");
@@ -218,7 +156,7 @@ function productCard(item) {
   more.addEventListener("click", () => openDetail(item));
   actions.append(add, more);
   body.append(brand, title, meta, styles, actions);
-  card.append(frame, body);
+  card.append(image, body);
   return card;
 }
 
@@ -232,17 +170,8 @@ function toggleCart(id) {
 function openDetail(item) {
   const dialog = document.querySelector("#detail");
   const image = document.querySelector("#detail-image");
-  const frame = image.closest(".frame");
-  image.removeAttribute("src");
+  image.src = "/images/" + encodeURIComponent(item.image);
   image.alt = item.product;
-  image.dataset.image = item.image;
-  const cachedUrl = dataUrl(imageCache.get(item.image));
-  if (cachedUrl) {
-    image.src = cachedUrl;
-    frame.classList.remove("loading");
-  } else {
-    frame.classList.add("loading");
-  }
   const body = document.querySelector("#detail-body");
   body.replaceChildren();
   const rows = [
@@ -264,7 +193,7 @@ function openDetail(item) {
     line.append(strong, document.createTextNode(value || "—"));
     body.appendChild(line);
   });
-  if (!dialog.open) dialog.showModal();
+  dialog.showModal();
 }
 
 document.querySelector("#detail-close").addEventListener("click", () => {
@@ -317,7 +246,7 @@ function renderCart() {
   if (state.cart.size === 0) {
     const empty = document.createElement("p");
     empty.className = "rule";
-    empty.textContent = "The cart is empty. Go back and add frames you like. Frames you leave out count as low value and are not saved.";
+    empty.textContent = "The cart is empty. Select 10 to 30 frames. Frames you leave out will definitely not be considered and are not saved.";
     cartList.appendChild(empty);
     return;
   }
@@ -332,7 +261,9 @@ function cartRow(item, score) {
   const row = document.createElement("article");
   row.className = "cart-item";
   row.dataset.id = item.id;
-  const frame = pictureFrame(item, "");
+  const image = document.createElement("img");
+  image.alt = "";
+  image.src = "/images/" + encodeURIComponent(item.image);
   const body = document.createElement("div");
   const title = document.createElement("h3");
   title.textContent = item.product;
@@ -349,7 +280,7 @@ function cartRow(item, score) {
     renderCart();
   });
   body.appendChild(remove);
-  row.append(frame, body);
+  row.append(image, body);
   return row;
 }
 
@@ -378,29 +309,18 @@ function choiceGroup(id, field, label, values, current) {
   return wrap;
 }
 
-function fileToBase64(file) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const text = String(reader.result || "");
-      resolve(text.slice(text.indexOf(",") + 1));
-    };
-    reader.onerror = () => reject(reader.error);
-    reader.readAsDataURL(file);
-  });
-}
-
 document.querySelector("#profile").addEventListener("submit", async (event) => {
   event.preventDefault();
   const error = document.querySelector("#form-error");
   error.hidden = true;
   const missing = [...state.cart.entries()].filter(([, score]) => !score.grade || !score.score);
   document.querySelectorAll(".cart-item").forEach((row) => row.classList.remove("missing"));
-  if (state.cart.size === 0 || missing.length) {
+  const countOk = state.cart.size >= 10 && state.cart.size <= 30;
+  if (!countOk || missing.length) {
     error.hidden = false;
-    error.textContent = state.cart.size === 0
-      ? "Add at least one frame and score both levels."
-      : "Every frame in the cart still needs a grade and a score.";
+    error.textContent = countOk
+      ? "Every frame in the cart still needs a grade and a score."
+      : "Select 10 to 30 frames, then grade and score each one.";
     missing.forEach(([id]) => {
       const row = cartList.querySelector(`[data-id="${id}"]`);
       if (row) row.classList.add("missing");
@@ -408,43 +328,20 @@ document.querySelector("#profile").addEventListener("submit", async (event) => {
     return;
   }
   const form = event.currentTarget;
-  const photo = form.avatar.files && form.avatar.files[0];
-  if (!photo) {
-    error.hidden = false;
-    error.textContent = "Upload a photo";
-    return;
-  }
+  const payload = new FormData(form);
+  payload.set("cart", JSON.stringify([...state.cart.entries()].map(([id, score]) => ({
+    id,
+    grade: score.grade,
+    score: score.score,
+  }))));
   const finish = document.querySelector("#finish");
   finish.disabled = true;
   try {
-    const cart = [...state.cart.entries()].map(([id, score]) => {
-      const item = state.products.find((product) => product.id === id);
-      return {
-        id,
-        grade: score.grade,
-        score: score.score,
-        product: item.product,
-        brand: item.brand,
-        image: item.image,
-      };
-    });
-    const data = await api("submit", {
-      token: state.token,
-      name: form.name.value,
-      gender: form.gender.value,
-      work_type: form.work_type.value,
-      age: form.age.value,
-      prescription_power: form.prescription_power.value,
-      lens_width: form.lens_width.value,
-      bridge_width: form.bridge_width.value,
-      contact: form.contact.value,
-      avatar: { data: await fileToBase64(photo), type: photo.type },
-      cart,
-    });
-    if (!data.ok) {
+    const response = await fetch("/api/submit", { method: "POST", body: payload });
+    const data = await response.json();
+    if (!response.ok) {
       error.hidden = false;
       error.textContent = data.error || "Could not save";
-      if (/access key|session/i.test(data.error || "")) showGate(data.error);
       return;
     }
     state.cart.clear();
@@ -472,9 +369,10 @@ document.querySelector('input[name="avatar"]').addEventListener("change", (event
   preview.hidden = false;
 });
 
-if (state.token) {
-  api("session", { token: state.token }).then(async (data) => {
-    if (data.ok) await enterApp();
-    else rememberToken("");
-  });
-}
+fetch("/api/session").then(async (response) => {
+  const data = await response.json();
+  if (data.ok) {
+    applyRole(data.role);
+    await enterApp();
+  }
+});
