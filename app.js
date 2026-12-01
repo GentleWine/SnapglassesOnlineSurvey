@@ -5,6 +5,7 @@ const state = {
   pageSize: 12,
   query: "",
   role: "guest",
+  token: sessionStorage.getItem("surveyToken") || "",
 };
 
 const gate = document.querySelector("#gate");
@@ -14,6 +15,134 @@ const catalog = document.querySelector("#catalog");
 const cartView = document.querySelector("#cart-view");
 const cartList = document.querySelector("#cart-list");
 const banner = document.querySelector("#banner");
+
+const remoteBase = (window.SURVEY_CONFIG && String(window.SURVEY_CONFIG.apiBase || "").trim()) || "";
+
+async function api(action, payload) {
+  payload = payload || {};
+  if (remoteBase) {
+    const response = await fetch(remoteBase, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify(Object.assign({ action }, payload)),
+    });
+    return response.json().catch(() => ({ ok: false, error: "The server did not return JSON" }));
+  }
+  if (action === "login") {
+    const response = await fetch("/api/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ key: payload.key, role: payload.role }),
+    });
+    const data = await response.json().catch(() => ({ error: "Could not enter" }));
+    if (!response.ok) return { ok: false, error: data.error || "Could not enter" };
+    return { ok: true, role: data.role };
+  }
+  if (action === "products") {
+    const response = await fetch("/api/products");
+    if (!response.ok) return { ok: false, error: "Enter the access key" };
+    const data = await response.json();
+    return { ok: true, products: data.products || [] };
+  }
+  if (action === "session") {
+    const response = await fetch("/api/session");
+    const data = await response.json().catch(() => ({ ok: false }));
+    return data.ok ? { ok: true, role: data.role } : { ok: false };
+  }
+  if (action === "images") return { ok: true, images: {} };
+  if (action === "submit") {
+    const form = new FormData();
+    ["name", "gender", "work_type", "age", "prescription_power", "lens_width", "bridge_width", "contact"].forEach((key) => {
+      form.set(key, payload[key] || "");
+    });
+    form.set("cart", JSON.stringify((payload.cart || []).map((item) => ({
+      id: item.id,
+      grade: item.grade,
+      score: item.score,
+    }))));
+    if (payload.avatarFile) form.set("avatar", payload.avatarFile);
+    const response = await fetch("/api/submit", { method: "POST", body: form });
+    const data = await response.json().catch(() => ({ error: "Could not save" }));
+    if (!response.ok) return { ok: false, error: data.error || "Could not save" };
+    return { ok: true, record_id: data.record_id };
+  }
+  return { ok: false, error: "Unknown action" };
+}
+
+function dataUrl(info) {
+  if (!info || !info.data) return "";
+  return `data:${info.mime || "image/jpeg"};base64,${info.data}`;
+}
+
+const imageCache = new Map();
+let preloadGeneration = 0;
+
+function applyCachedImages(root) {
+  root.querySelectorAll("img[data-image]").forEach((img) => {
+    const url = dataUrl(imageCache.get(img.dataset.image));
+    if (!url) return;
+    img.src = url;
+    const frame = img.closest(".frame");
+    if (frame) frame.classList.remove("loading");
+  });
+}
+
+async function preloadImages(names, generation) {
+  for (let index = 0; index < names.length; index += 8) {
+    if (generation !== preloadGeneration || !state.token) return;
+    const batch = names.slice(index, index + 8).filter((name) => !imageCache.has(name));
+    if (!batch.length) continue;
+    const data = await api("images", { token: state.token, names: batch });
+    if (generation !== preloadGeneration || !state.token) return;
+    if (!data.ok) {
+      if (/access key|session/i.test(data.error || "")) showGate(data.error);
+      return;
+    }
+    Object.entries(data.images || {}).forEach(([name, info]) => {
+      if (info && info.data) imageCache.set(name, info);
+    });
+    applyCachedImages(document);
+  }
+}
+
+function startPreload() {
+  const generation = ++preloadGeneration;
+  const names = [];
+  const seen = new Set();
+  state.products.forEach((item) => {
+    if (!item.image || seen.has(item.image)) return;
+    seen.add(item.image);
+    names.push(item.image);
+  });
+  preloadImages(names, generation);
+}
+
+function pictureFrame(item, alt) {
+  const frame = document.createElement("div");
+  frame.className = "frame";
+  const image = document.createElement("img");
+  image.alt = alt;
+  image.dataset.image = item.image;
+  if (!remoteBase) image.src = "/images/" + encodeURIComponent(item.image);
+  else {
+    const url = dataUrl(imageCache.get(item.image));
+    if (url) image.src = url;
+    else frame.classList.add("loading");
+  }
+  frame.appendChild(image);
+  return frame;
+}
+
+function rememberToken(token) {
+  if (!remoteBase) return;
+  state.token = token || "";
+  if (state.token) sessionStorage.setItem("surveyToken", state.token);
+  else {
+    sessionStorage.removeItem("surveyToken");
+    imageCache.clear();
+    preloadGeneration += 1;
+  }
+}
 
 function applyRole(role) {
   state.role = role === "others" ? "others" : "guest";
@@ -37,17 +166,20 @@ function showBanner(text) {
 }
 
 async function enterApp() {
-  const response = await fetch("/api/products");
-  if (!response.ok) {
-    showGate();
+  const data = await api("products", { token: state.token });
+  if (!data.ok) {
+    rememberToken("");
+    showGate(data.error || "Enter the access key");
     return;
   }
-  const data = await response.json();
-  state.products = data.products;
-  document.querySelector("#page-size").max = String(state.products.length);
+  state.products = data.products || [];
+  document.querySelector("#page-size").max = String(Math.max(1, state.products.length));
   gate.hidden = true;
   app.hidden = false;
+  catalog.hidden = false;
+  cartView.hidden = true;
   renderCatalog();
+  if (remoteBase) startPreload();
 }
 
 function showGate(message) {
@@ -71,24 +203,21 @@ document.querySelector("#gate-form").addEventListener("submit", async (event) =>
   error.hidden = true;
   const key = document.querySelector("#key").value.trim();
   const role = new FormData(event.currentTarget).get("role");
-  const response = await fetch("/api/login", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ key, role }),
-  });
-  const data = await response.json();
-  if (!response.ok) {
+  const data = await api("login", { key, role });
+  if (!data.ok) {
     error.hidden = false;
     error.textContent = data.error || "Could not enter";
     return;
   }
+  rememberToken(data.token);
   applyRole(data.role || role);
   document.querySelector("#gate-done").hidden = true;
   await enterApp();
 });
 
 document.querySelector("#logout").addEventListener("click", async () => {
-  await fetch("/api/logout", { method: "POST" });
+  if (!remoteBase) await fetch("/api/logout", { method: "POST" });
+  rememberToken("");
   state.cart.clear();
   showGate();
 });
@@ -120,10 +249,9 @@ function renderCatalog() {
 function productCard(item) {
   const card = document.createElement("article");
   card.className = "product";
-  const image = document.createElement("img");
-  image.alt = item.product;
-  image.src = "/images/" + encodeURIComponent(item.image);
-  image.addEventListener("click", () => openDetail(item));
+  const frame = pictureFrame(item, item.product);
+  frame.classList.add("zoom");
+  frame.addEventListener("click", () => openDetail(item));
   const body = document.createElement("div");
   body.className = "product-body";
   const brand = document.createElement("p");
@@ -156,7 +284,7 @@ function productCard(item) {
   more.addEventListener("click", () => openDetail(item));
   actions.append(add, more);
   body.append(brand, title, meta, styles, actions);
-  card.append(image, body);
+  card.append(frame, body);
   return card;
 }
 
@@ -170,8 +298,20 @@ function toggleCart(id) {
 function openDetail(item) {
   const dialog = document.querySelector("#detail");
   const image = document.querySelector("#detail-image");
-  image.src = "/images/" + encodeURIComponent(item.image);
+  const frame = image.closest(".frame");
+  image.removeAttribute("src");
   image.alt = item.product;
+  image.dataset.image = item.image;
+  if (!remoteBase) {
+    image.src = "/images/" + encodeURIComponent(item.image);
+    frame.classList.remove("loading");
+  } else {
+    const cachedUrl = dataUrl(imageCache.get(item.image));
+    if (cachedUrl) {
+      image.src = cachedUrl;
+      frame.classList.remove("loading");
+    } else frame.classList.add("loading");
+  }
   const body = document.querySelector("#detail-body");
   body.replaceChildren();
   const rows = [
@@ -193,7 +333,7 @@ function openDetail(item) {
     line.append(strong, document.createTextNode(value || "—"));
     body.appendChild(line);
   });
-  dialog.showModal();
+  if (!dialog.open) dialog.showModal();
 }
 
 document.querySelector("#detail-close").addEventListener("click", () => {
@@ -261,9 +401,7 @@ function cartRow(item, score) {
   const row = document.createElement("article");
   row.className = "cart-item";
   row.dataset.id = item.id;
-  const image = document.createElement("img");
-  image.alt = "";
-  image.src = "/images/" + encodeURIComponent(item.image);
+  const frame = pictureFrame(item, "");
   const body = document.createElement("div");
   const title = document.createElement("h3");
   title.textContent = item.product;
@@ -280,7 +418,7 @@ function cartRow(item, score) {
     renderCart();
   });
   body.appendChild(remove);
-  row.append(image, body);
+  row.append(frame, body);
   return row;
 }
 
@@ -309,6 +447,18 @@ function choiceGroup(id, field, label, values, current) {
   return wrap;
 }
 
+function fileToBase64(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const text = String(reader.result || "");
+      resolve(text.slice(text.indexOf(",") + 1));
+    };
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(file);
+  });
+}
+
 document.querySelector("#profile").addEventListener("submit", async (event) => {
   event.preventDefault();
   const error = document.querySelector("#form-error");
@@ -328,20 +478,44 @@ document.querySelector("#profile").addEventListener("submit", async (event) => {
     return;
   }
   const form = event.currentTarget;
-  const payload = new FormData(form);
-  payload.set("cart", JSON.stringify([...state.cart.entries()].map(([id, score]) => ({
-    id,
-    grade: score.grade,
-    score: score.score,
-  }))));
+  const photo = form.avatar.files && form.avatar.files[0];
+  if (!photo) {
+    error.hidden = false;
+    error.textContent = "Upload a selfie with your existing glasses";
+    return;
+  }
   const finish = document.querySelector("#finish");
   finish.disabled = true;
   try {
-    const response = await fetch("/api/submit", { method: "POST", body: payload });
-    const data = await response.json();
-    if (!response.ok) {
+    const cart = [...state.cart.entries()].map(([id, score]) => {
+      const item = state.products.find((product) => product.id === id);
+      return {
+        id,
+        grade: score.grade,
+        score: score.score,
+        product: item.product,
+        brand: item.brand,
+        image: item.image,
+      };
+    });
+    const data = await api("submit", {
+      token: state.token,
+      name: form.name.value,
+      gender: form.gender.value,
+      work_type: form.work_type.value,
+      age: form.age.value,
+      prescription_power: form.prescription_power.value,
+      lens_width: form.lens_width.value,
+      bridge_width: form.bridge_width.value,
+      contact: form.contact.value,
+      avatar: remoteBase ? { data: await fileToBase64(photo), type: photo.type } : undefined,
+      avatarFile: remoteBase ? undefined : photo,
+      cart,
+    });
+    if (!data.ok) {
       error.hidden = false;
       error.textContent = data.error || "Could not save";
+      if (/access key|session/i.test(data.error || "")) showGate(data.error);
       return;
     }
     state.cart.clear();
@@ -369,10 +543,12 @@ document.querySelector('input[name="avatar"]').addEventListener("change", (event
   preview.hidden = false;
 });
 
-fetch("/api/session").then(async (response) => {
-  const data = await response.json();
-  if (data.ok) {
-    applyRole(data.role);
-    await enterApp();
-  }
-});
+if (remoteBase ? state.token : true) {
+  api("session", { token: state.token }).then(async (data) => {
+    if (data.ok) {
+      applyRole(data.role);
+      await enterApp();
+    }
+    else rememberToken("");
+  });
+}
