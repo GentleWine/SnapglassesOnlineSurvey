@@ -4,16 +4,23 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Frame preference survey</title>
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <section id="gate" class="gate">
     <form id="gate-form" class="gate-card">
       <p class="eyebrow">Preference survey</p>
       <h1>Frame preference survey</h1>
-      <p class="lede">Browse every frame, add the ones you like to the cart, then score them.</p>
-      <label for="key">Access key</label>
-      <input id="key" name="key" type="password" autocomplete="current-password" required>
+      <p class="lede">Choose your role. A Guest enters the access key.</p>
+      <fieldset class="role-pick">
+        <legend>Enter role:</legend>
+        <label><input type="radio" name="role" value="guest" checked> Guest</label>
+        <label><input type="radio" name="role" value="others"> Others</label>
+      </fieldset>
+      <div id="key-field">
+        <label for="key">Access key</label>
+        <input id="key" name="key" type="password" autocomplete="current-password" required>
+      </div>
       <p id="gate-error" class="error" hidden></p>
       <p id="gate-done" class="done" hidden></p>
       <button type="submit">Enter</button>
@@ -25,6 +32,7 @@
       <div>
         <p class="eyebrow">Preference survey</p>
         <h1>Frame preference survey</h1>
+        <p id="current-role" class="current-role">Current role: Guest</p>
       </div>
       <div class="top-actions">
         <button type="button" id="open-cart" class="cart-button">Cart <span id="cart-count">0</span></button>
@@ -35,6 +43,11 @@
     <p id="banner" class="banner" hidden></p>
 
     <main id="catalog">
+      <div class="steps">
+        <p><strong>Step 1:</strong> Select 10 to 30 frames.</p>
+        <p><strong>Step 2:</strong> Grade A/B/C and score each.</p>
+        <p>To avoid losing your answers, please complete the submission in one time.</p>
+      </div>
       <div class="toolbar">
         <p id="count-label"></p>
         <label>Per page
@@ -56,14 +69,23 @@
     <section id="cart-view" hidden>
       <div class="cart-head">
         <button type="button" id="back" class="text-button">Back to frames</button>
-        <h2>Cart and scores</h2>
-        <p class="rule">Frames left out of the cart count as low value and are not saved. For each frame in the cart, choose Grade A, B, or C first (A is the top tier), then a score from 1 to 7 (7 is the highest).</p>
+        <h2>Please score the products in the cart</h2>
+        <div class="rule">
+          <p>First choose GRADE:</p>
+          <p>A – very likely to buy</p>
+          <p>B – likely to buy</p>
+          <p>C – can try it on</p>
+          <p>Frames not selected: definitely will not consider</p>
+          <p>Second, SCORE from 1 (lowest) to 7 (highest) within the same grade.</p>
+        </div>
       </div>
       <div class="cart-layout">
         <div id="cart-list" class="cart-list"></div>
-        <form id="profile" class="profile">
+        <div>
+          <p id="others-note" class="rule" hidden>End session without saving. A selfie, lens size, bridge size, and prescription power are entered only in a Guest session.</p>
+          <form id="profile" class="profile">
           <h3>Guest</h3>
-          <p class="meta">Prescription power, lens width, and bridge width are the frame you currently wear.</p>
+          <p class="meta">Upload a selfie with your existing glasses, and enter the lens size, bridge size, and prescription power range.</p>
           <label>Name
             <input name="name" required maxlength="80" autocomplete="name">
           </label>
@@ -95,6 +117,8 @@
               <option>&gt;-8.00</option>
             </select>
           </label>
+          <img class="temple-guide" src="/resource/slogan1.png" alt="Lens width and bridge width printed on the glasses temple">
+          <p class="meta">The size is printed on the glasses temple. In the picture, 55 is the lens width and 18 is the bridge width.</p>
           <label>Lens width (mm)
             <input name="lens_width" type="number" min="1" max="80" step="0.1" required inputmode="decimal" placeholder="e.g. 50">
           </label>
@@ -104,13 +128,14 @@
           <label>Contact
             <input name="contact" maxlength="120" placeholder="Phone or email, optional" autocomplete="email">
           </label>
-          <label>Photo
+          <label>Selfie with your existing glasses
             <input name="avatar" type="file" accept="image/jpeg,image/png,image/gif,image/webp" required>
           </label>
           <img id="avatar-preview" alt="" hidden>
           <p id="form-error" class="error" hidden></p>
           <button type="submit" id="finish">Finish</button>
-        </form>
+          </form>
+        </div>
       </div>
     </section>
   </div>
@@ -118,14 +143,11 @@
   <dialog id="detail">
     <div class="detail-card">
       <button type="button" id="detail-close" class="text-button">Close</button>
-      <div class="frame">
-        <img id="detail-image" alt="">
-      </div>
+      <img id="detail-image" alt="">
       <div id="detail-body"></div>
     </div>
   </dialog>
 
-  <script src="config.js"></script>
-  <script src="app.js"></script>
+  <script src="/app.js"></script>
 </body>
 </html>
