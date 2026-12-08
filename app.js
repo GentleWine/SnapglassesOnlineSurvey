@@ -4,7 +4,7 @@ const state = {
   page: 1,
   pageSize: 12,
   query: "",
-  role: "guest",
+  submitted: false,
   token: sessionStorage.getItem("surveyToken") || "",
 };
 
@@ -32,11 +32,11 @@ async function api(action, payload) {
     const response = await fetch("/api/login", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ key: payload.key, role: payload.role }),
+      body: JSON.stringify({ key: payload.key }),
     });
     const data = await response.json().catch(() => ({ error: "Could not enter" }));
     if (!response.ok) return { ok: false, error: data.error || "Could not enter" };
-    return { ok: true, role: data.role };
+    return { ok: true };
   }
   if (action === "products") {
     const response = await fetch("/api/products");
@@ -144,20 +144,12 @@ function rememberToken(token) {
   }
 }
 
-function applyRole(role) {
-  state.role = role === "others" ? "others" : "guest";
-  const guest = state.role === "guest";
-  document.querySelector("#profile").hidden = !guest;
-  document.querySelector("#others-note").hidden = guest;
-  document.querySelector("#logout").textContent = guest ? "End session" : "End session without saving";
-  document.querySelector("#current-role").textContent = "Current role: " + (guest ? "Guest" : "Others");
-}
+const LEAVE_WARNING = "Submit a record before you end the session.";
 
-function syncKeyField() {
-  const guest = document.querySelector('input[name="role"]:checked').value === "guest";
-  document.querySelector("#key-field").hidden = !guest;
-  document.querySelector("#key").required = guest;
-  if (!guest) document.querySelector("#key").value = "";
+function markSubmitted(done) {
+  state.submitted = !!done;
+  if (state.submitted) sessionStorage.setItem("surveySubmitted", "1");
+  else sessionStorage.removeItem("surveySubmitted");
 }
 
 function showBanner(text) {
@@ -191,35 +183,41 @@ function showGate(message) {
   done.hidden = !message;
   done.textContent = message || "";
   document.querySelector("#key").value = "";
+  markSubmitted(false);
 }
-
-document.querySelectorAll('input[name="role"]').forEach((input) => {
-  input.addEventListener("change", syncKeyField);
-});
 
 document.querySelector("#gate-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   const error = document.querySelector("#gate-error");
   error.hidden = true;
   const key = document.querySelector("#key").value.trim();
-  const role = new FormData(event.currentTarget).get("role");
-  const data = await api("login", { key, role });
+  const data = await api("login", { key });
   if (!data.ok) {
     error.hidden = false;
     error.textContent = data.error || "Could not enter";
     return;
   }
   rememberToken(data.token);
-  applyRole(data.role || role);
+  markSubmitted(false);
   document.querySelector("#gate-done").hidden = true;
   await enterApp();
 });
 
 document.querySelector("#logout").addEventListener("click", async () => {
+  if (!state.submitted) {
+    window.alert(LEAVE_WARNING);
+    return;
+  }
   if (!remoteBase) await fetch("/api/logout", { method: "POST" });
   rememberToken("");
   state.cart.clear();
   showGate();
+});
+
+window.addEventListener("beforeunload", (event) => {
+  if (app.hidden || state.submitted) return;
+  event.preventDefault();
+  event.returnValue = LEAVE_WARNING;
 });
 
 function filtered() {
@@ -520,12 +518,13 @@ document.querySelector("#profile").addEventListener("submit", async (event) => {
     }
     state.cart.clear();
     form.reset();
+    markSubmitted(true);
     document.querySelector("#avatar-preview").hidden = true;
     cartView.hidden = true;
     catalog.hidden = false;
     state.page = 1;
     renderCatalog();
-    showBanner(`Saved record ${data.record_id}. Keep browsing, or end the session for the next guest.`);
+    showBanner(`Saved record ${data.record_id}. You can now end the session.`);
     window.scrollTo(0, 0);
   } finally {
     finish.disabled = false;
@@ -546,7 +545,7 @@ document.querySelector('input[name="avatar"]').addEventListener("change", (event
 if (remoteBase ? state.token : true) {
   api("session", { token: state.token }).then(async (data) => {
     if (data.ok) {
-      applyRole(data.role);
+      state.submitted = sessionStorage.getItem("surveySubmitted") === "1";
       await enterApp();
     }
     else rememberToken("");
