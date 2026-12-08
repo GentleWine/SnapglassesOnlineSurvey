@@ -11,16 +11,9 @@
     <form id="gate-form" class="gate-card">
       <p class="eyebrow">Preference survey</p>
       <h1>Frame preference survey</h1>
-      <p class="lede">Choose your role. A Guest enters the access key.</p>
-      <fieldset class="role-pick">
-        <legend>Enter role:</legend>
-        <label><input type="radio" name="role" value="guest" checked> Guest</label>
-        <label><input type="radio" name="role" value="others"> Others</label>
-      </fieldset>
-      <div id="key-field">
-        <label for="key">Access key</label>
-        <input id="key" name="key" type="password" autocomplete="current-password" required>
-      </div>
+      <p class="lede">Enter the access key.</p>
+      <label for="key">Access key</label>
+      <input id="key" name="key" type="password" autocomplete="current-password" required>
       <p id="gate-error" class="error" hidden></p>
       <p id="gate-done" class="done" hidden></p>
       <button type="submit">Enter</button>
@@ -32,7 +25,6 @@
       <div>
         <p class="eyebrow">Preference survey</p>
         <h1>Frame preference survey</h1>
-        <p id="current-role" class="current-role">Current role: Guest</p>
       </div>
       <div class="top-actions">
         <button type="button" id="open-cart" class="cart-button">Cart <span id="cart-count">0</span></button>
@@ -82,9 +74,7 @@
       <div class="cart-layout">
         <div id="cart-list" class="cart-list"></div>
         <div>
-          <p id="others-note" class="rule" hidden>End session without saving. A selfie, lens size, bridge size, and prescription power are entered only in a Guest session.</p>
           <form id="profile" class="profile">
-          <h3>Guest</h3>
           <p class="meta">Upload a selfie with your existing glasses, and enter the lens size, bridge size, and prescription power range.</p>
           <label>Name
             <input name="name" required maxlength="80" autocomplete="name">
@@ -133,6 +123,7 @@
           </label>
           <img id="avatar-preview" alt="" hidden>
           <p id="form-error" class="error" hidden></p>
+          <p class="meta">Submit this record before you end the session.</p>
           <button type="submit" id="finish">Finish</button>
           </form>
         </div>
